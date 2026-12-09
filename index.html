@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PN Signals Scorer</title>
+<meta name="claude:search" content="Upload a stock screener CSV and get every stock gated and ranked for intraday CE (buy) or PE (sell) setups. Four hard gates (RSI, Supertrend, Bollinger band, pivot) then a 12-point score using trend, risk, ADX, volume, rate of change and money flow index. Shows near misses too. Save each day’s picks, mark the ones you traded, record actual entry and close prices, and track performance in a History tab. Includes KPI tiles, a gate funnel and a visual comparison of the top three picks. Mobile-friendly screener scorecard for Indian options traders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--c1:#12a08c;--c2:#d9961a;--c3:#6f82dc;--bg:#f2f4f6;--card:#fff;--ink:#14202b;--mute:#5b6b78;--line:#d9e0e6;--pass:#0f766e;--passbg:#d8f0ec;--fail:#b4442b;--failbg:#f8e1db;--warn:#8a5a00;--warnbg:#f6e8c8;--accent:#14202b;--onaccent:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f161c;--card:#18222b;--ink:#e6edf2;--mute:#93a4b2;--line:#2b3a46;--pass:#5fd3c3;--passbg:#12362f;--fail:#f08a72;--failbg:#3d2119;--warn:#e8b95a;--warnbg:#3a2c0e;--accent:#e6edf2;--onaccent:#0f161c}}
+:root[data-theme="dark"]{--bg:#0f161c;--card:#18222b;--ink:#e6edf2;--mute:#93a4b2;--line:#2b3a46;--pass:#5fd3c3;--passbg:#12362f;--fail:#f08a72;--failbg:#3d2119;--warn:#e8b95a;--warnbg:#3a2c0e;--accent:#e6edf2;--onaccent:#0f161c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px;font-weight:600}
+.sub{color:var(--mute);margin:0 0 14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 8px;background:var(--card)}
+.seg button{flex:1;font:inherit;padding:10px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--onaccent);font-weight:600}
+.drop{display:block;border:2px dashed var(--line);border-radius:12px;padding:20px 16px;text-align:center;cursor:pointer;background:var(--card)}
+.drop:hover,.drop.on,.drop:focus-within{border-color:var(--accent)}
+.drop b{display:block;font-size:16px}.drop span{color:var(--mute);font-size:13px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:12px 0;padding:0 14px}
+summary{cursor:pointer;padding:12px 0;font-weight:500}
+details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding-bottom:14px}
+.grid label{display:flex;flex-direction:column;font-size:12.5px;color:var(--mute);gap:3px}
+input[type=number],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;width:100%}
+.note{font-size:13px;color:var(--mute);margin:0 0 10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px;font-size:13px}
+.pill{padding:3px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+.chk{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mute);margin:4px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0;overflow:hidden}
+.card.top{border-color:var(--pass);border-width:2px}
+.card>summary{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:12px 14px;list-style:none;margin:0}
+.card>summary::-webkit-details-marker{display:none}
+.card[open]>summary{border-bottom:1px solid var(--line);margin:0}
+.rk{font-weight:600;color:var(--mute)}
+.nm{font-weight:600;font-size:16px;line-height:1.25}
+.meta{font-size:12.5px;color:var(--mute)}
+.sc{text-align:right;font-weight:600;font-size:22px;line-height:1}
+.sc small{display:block;font-size:12px;font-weight:400;color:var(--mute);margin-top:3px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:6px;margin-right:6px;font-weight:500}
+.t-top{background:var(--passbg);color:var(--pass)}.t-watch{background:var(--warnbg);color:var(--warn)}.t-skip,.t-gate{background:var(--failbg);color:var(--fail)}
+.body{padding:10px 14px 14px}
+.gates{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.g{font-size:12.5px;padding:2px 9px;border-radius:6px}
+.g.ok{background:var(--passbg);color:var(--pass)}.g.no{background:var(--failbg);color:var(--fail)}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.row:first-of-type{border-top:0}
+.row .v{grid-column:1;color:var(--mute);font-size:12.5px}
+.pt{grid-row:1/3;grid-column:2;align-self:center;font-weight:600;min-width:44px;text-align:right}
+.pt.full{color:var(--pass)}.pt.zero{color:var(--fail)}.pt.part{color:var(--warn)}
+.more{display:block;width:100%;font:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;margin:12px 0}
+.empty{text-align:center;color:var(--mute);padding:28px 8px}
+.err{background:var(--failbg);color:var(--fail);padding:10px 12px;border-radius:8px;margin:12px 0;font-size:14px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0 4px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.kpi b{display:block;font-size:24px;line-height:1.1;font-weight:600}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.kpi small{display:block;font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.panel h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.fr{display:grid;grid-template-columns:84px 1fr 34px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.fr b{text-align:right;font-weight:600}
+.ft,.mt{height:10px;background:var(--bg);border-radius:6px;overflow:hidden}
+.ft i,.mt i{display:block;height:100%;border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin-bottom:10px}
+.legend i,.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.sub2{font-size:12.5px;color:var(--mute);margin:8px 0 4px}
+.strip{display:flex;align-items:center;gap:8px;margin:5px 0}
+.strip .dot{margin:0;flex:none}
+.seg2{display:flex;gap:3px;flex:1;height:14px}
+.s{border-radius:3px;border:1px solid transparent}
+.s.full{background:var(--pass)}.s.part{background:var(--warn)}.s.zero{background:var(--failbg);border-color:var(--fail)}
+.strip b{font-size:13px;min-width:38px;text-align:right}
+.key{font-size:12px;color:var(--mute);margin:6px 0 10px}
+.mr{padding:8px 0;border-top:1px solid var(--line)}
+.ml{display:block;font-size:13px;margin-bottom:4px}
+.mb{display:grid;grid-template-columns:1fr 56px;gap:8px;align-items:center;margin:3px 0}
+.mb b{text-align:right;font-weight:400;font-size:13px}
+.mb b.best{font-weight:700}
+.h3{font-size:13px;color:var(--mute);margin:16px 0 2px;font-weight:500}
+.hero{border-left:5px solid var(--c1)}
+.nx{margin:8px 0}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.tl{background:var(--bg);border-radius:8px;padding:6px 8px;border-left:3px solid var(--line);min-width:0}
+.tl.full{border-left-color:var(--pass)}.tl.part{border-left-color:var(--warn)}.tl.zero{border-left-color:var(--fail)}
+.tl span{display:block;font-size:11.5px;color:var(--mute)}
+.tl b{font-size:15px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.cp{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--bg);color:var(--mute)}
+.cp.up{background:var(--passbg);color:var(--pass)}.cp.dn{background:var(--failbg);color:var(--fail)}
+.cmp{font-size:12.5px;color:var(--mute);margin:8px 0 0}
+.hr{padding:10px 0;border-top:1px solid var(--line)}
+.hr:first-of-type{border-top:0}
+.hin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.hh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tk{display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap}
+.ckl{display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
+.ck{display:flex;gap:8px;align-items:center;font-size:14px}
+.ck input,.tk input{width:18px;height:18px}
+.hin label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:2px}
+.dr{display:grid;grid-template-columns:84px 1fr 62px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+.dr b{text-align:right;font-weight:600}
+.dv{position:relative;height:12px;background:var(--bg);border-radius:6px;overflow:hidden}
+.dv i{position:absolute;top:0;bottom:0}
+.dv:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+.del{font:inherit;font-size:13px;color:var(--fail);background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;margin-top:12px}
+textarea{width:100%;min-height:90px;font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;width:100%}
+.foot{font-size:12.5px;color:var(--mute);margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+<h1>PN Signals Scorer</h1>
+<p class="sub">Upload your screener CSV and pick Buy (CE) or Sell (PE). Stocks must pass four gates, then are scored on the key indicators.</p>
+<div class="seg" role="group" aria-label="View"><button type="button" id="tS" aria-pressed="true">Scan</button><button type="button" id="tH" aria-pressed="false">History</button></div>
+<div id="viewScan">
+<div class="seg" role="group" aria-label="Signal side"><button type="button" id="mCE" aria-pressed="true">Buy (CE)</button><button type="button" id="mPE" aria-pressed="false">Sell (PE)</button></div>
+<p class="note" id="modenote"></p>
+<label class="drop" id="drop">
+<input type="file" id="file" accept=".csv,text/csv,text/plain">
+<b>Choose your CSV file</b>
+<span>or drop it here. Nothing leaves your device.</span>
+</label>
+<div id="msg"></div>
+<details><summary>Adjust thresholds</summary><div class="grid" id="settings"></div></details>
+<details id="mapd" hidden><summary>Check column mapping</summary><p class="note">Columns are matched by header name. Fix any that are wrong or missing.</p><div class="grid" id="mapping"></div></details>
+<div id="out"></div>
+</div>
+<div id="viewHist" hidden></div>
+<p class="foot">Buy (CE) and sell (PE) setups. This is an educational scoring framework, not financial advice. Check the live chart, volume and option liquidity before acting.</p>
+</main>
+<script>
+(function(){
+var S={rsiMin:70,rsiCap:75,peRsi:40,peRsiFloor:30,riskGood:1,riskOk:1.5,roomMin:2,adx5Min:25,adxDMin:20,valMin:25,rocMin:1,mfiLow:60,mfiHigh:80};
+var SL={rsiMin:'Buy: RSI gate (above)',rsiCap:'Buy: RSI not stretched (at or below)',peRsi:'Sell: RSI gate (below)',peRsiFloor:'Sell: RSI not oversold (at or above)',riskGood:'Risk % full points (up to)',riskOk:'Risk % half points (up to)',roomMin:'Room to daily band (min %)',adx5Min:'5m ADX above',adxDMin:'Daily ADX above',valMin:'Traded value min (₹ Cr)',rocMin:'ROC momentum (min %)',mfiLow:'MFI inflow from (buy)',mfiHigh:'MFI overbought above (buy)'};
+var F=[
+{k:'name',l:'Stock name',req:1,kw:/name|symbol|stock|company/i},
+{k:'price',l:'Price',req:1,kw:/^(price|ltp|cmp|last)/i},
+{k:'close5',l:'Close (5m)',req:1,kw:/close/i,tf:'5'},
+{k:'st5',l:'Supertrend (5m)',req:1,kw:/supertrend/i,tf:'5'},
+{k:'bb5',l:'Upper Bollinger (5m)',lp:'Lower Bollinger (5m)',req:1,kw:/upper|bollinger|bb/i,kwp:/lower|bollinger|bb/i,tf:'5'},
+{k:'r1',l:'Pivot R1',lp:'Pivot S1',req:1,kw:/r1|resistance/i,kwp:/s1|support/i},
+{k:'rsi',l:'RSI (5m)',req:1,kw:/rsi/i},
+{k:'bbUD',l:'Upper Bollinger (daily)',lp:'Lower Bollinger (daily)',req:1,kw:/upper|bollinger|bb/i,kwp:/lower|bollinger|bb/i,tf:'D'},
+{k:'stD',l:'Supertrend (daily)',req:1,kw:/supertrend/i,tf:'D'},
+{k:'adx5',l:'ADX (5m)',req:1,kw:/adx|directional/i,tf:'5'},
+{k:'adxD',l:'ADX (daily)',req:1,kw:/adx|directional/i,tf:'D'},
+{k:'vol',l:'Volume',req:1,kw:/volume/i},
+{k:'roc',l:'Rate of Change (5m)',kw:/rate of change|roc/i,tf:'5'},
+{k:'mfi',l:'Money Flow Index (5m)',kw:/money flow|mfi/i,tf:'5'}
+];
+var TF5=/(^|[^0-9])5\s*(m|min|minute)|5-?m/i,TFD=/daily|\bd\b|1\s*d|day/i;
+var headers=[],data=[],map={},mode='CE',showAll=false,lim=25;
+
+function parseCSV(t){
+ t=t.replace(/^\uFEFF/,'');
+ var first=t.split(/\r?\n/)[0],best=',',n=0;
+ [',','\t',';'].forEach(function(c){var k=first.split(c).length;if(k>n){n=k;best=c}});
+ var rows=[],row=[],cur='',q=false,i,ch;
+ for(i=0;i<t.length;i++){ch=t[i];
+  if(q){if(ch==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
+  else if(ch==='"')q=true;
+  else if(ch===best){row.push(cur);cur=''}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(cur);cur='';if(row.some(function(x){return x.trim()!==''}))rows.push(row);row=[]}
+  else cur+=ch}
+ row.push(cur);if(row.some(function(x){return x.trim()!==''}))rows.push(row);
+ return rows}
+function num(v){
+ if(v==null)return NaN;
+ var s=String(v).trim().replace(/[₹,\s%]/g,'');
+ var m=s.match(/^(-?\d*\.?\d+)(Cr|K|M|B|L)?$/i);
+ if(!m)return NaN;
+ var u={k:1e3,m:1e6,b:1e9,l:1e5,cr:1e7};
+ return parseFloat(m[1])*(m[2]?u[m[2].toLowerCase()]:1)}
+function autoMap(){
+ var m={},used={};
+ F.forEach(function(f){
+  var kw=(mode==='PE'&&f.kwp)||f.kw,c=[];
+  headers.forEach(function(h,i){if(!used[i]&&kw.test(h))c.push(i)});
+  if(f.tf==='5')c=c.filter(function(i){return TF5.test(headers[i])});
+  if(f.tf==='D'){var d=c.filter(function(i){return TFD.test(headers[i])});c=d.length?d:c.filter(function(i){return !TF5.test(headers[i])})}
+  m[f.k]=c.length?c[0]:-1;if(c.length)used[c[0]]=1});
+ return m}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function f1(x,d){return isFinite(x)?x.toFixed(d==null?1:d):'n/a'}
+
+function score(r){
+ var g=function(k){return map[k]>=0?num(r[map[k]]):NaN},pe=mode==='PE';
+ var o={name:map.name>=0?String(r[map.name]).trim():'Unnamed'};
+ var price=g('price'),c5=g('close5'),st5=g('st5'),bb5=g('bb5'),r1=g('r1'),rsi=g('rsi'),bbUD=g('bbUD'),stD=g('stD'),a5=g('adx5'),aD=g('adxD'),vol=g('vol');
+ o.gates=pe?[{n:'RSI',ok:rsi<S.peRsi},{n:'Supertrend',ok:c5<st5},{n:'Bollinger',ok:c5<bb5},{n:'S1',ok:c5<r1}]:[{n:'RSI',ok:rsi>S.rsiMin},{n:'Supertrend',ok:c5>st5},{n:'Bollinger',ok:c5>bb5},{n:'R1',ok:c5>r1}];
+ o.ng=o.gates.filter(function(x){return x.ok}).length;o.pass=o.ng===4;
+ var risk=(pe?st5-c5:c5-st5)/c5*100,room=(pe?price-bbUD:bbUD-price)/price*100,gap=(pe?stD-price:price-stD)/price*100,val=vol*price/1e7;
+ o.room=room;o.risk=risk;
+ var ch=[];function add(l,v,p,m){ch.push({l:l,v:v,p:p,m:m})}
+ add(pe?'Below daily Supertrend':'Above daily Supertrend',isFinite(gap)?(gap>=0?f1(gap)+'% '+(pe?'below':'above'):f1(-gap)+'% '+(pe?'above':'below')):'n/a',gap>0?3:0,3);
+ add('Stop distance (risk %)',f1(risk,2)+'% to 5m Supertrend',risk<=S.riskGood?2:(risk<=S.riskOk?1:0),2);
+ add(pe?'Room to daily lower band':'Room to daily upper band',isFinite(room)?(room>=0?f1(room)+'% left':f1(-room)+'% beyond band'):'n/a',room>=S.roomMin?1:0,1);
+ add('5m ADX',f1(a5),a5>S.adx5Min?1:0,1);
+ add('Daily ADX',f1(aD),aD>S.adxDMin?1:0,1);
+ add('Traded value','₹'+f1(val,0)+' Cr',val>=S.valMin?1:0,1);
+ add(pe?'RSI not oversold':'RSI not stretched',f1(rsi),pe?((rsi>=S.peRsiFloor&&rsi<S.peRsi)?1:0):((rsi<=S.rsiCap&&rsi>S.rsiMin)?1:0),1);
+ if(map.roc>=0){var rc=g('roc');add(pe?'Falling momentum (ROC)':'Rising momentum (ROC)',f1(rc,2)+'%',(pe?rc<=-S.rocMin:rc>=S.rocMin)?1:0,1)}
+ if(map.mfi>=0){var mf=g('mfi'),lo=pe?100-S.mfiHigh:S.mfiLow,hi=pe?100-S.mfiLow:S.mfiHigh;add('Money flow (MFI)',f1(mf)+' (want '+lo+' to '+hi+')',(mf>=lo&&mf<=hi)?1:0,1)}
+ o.checks=ch;o.m={gap:gap,risk:risk,room:room,a5:a5,aD:aD,roc:g('roc'),mfi:g('mfi'),val:val,rsi:rsi,price:price,st5:st5};
+ o.base=ch.reduce(function(a,c){return a+c.p},0);o.max=ch.reduce(function(a,c){return a+c.m},0);
+ var pct=o.base/o.max;
+ o.tier=!o.pass?'gate':(pct>=0.83?'top':(pct>=0.58?'watch':'skip'));
+ return o}
+
+function fb(l,c,n,col){var p=n?c/n*100:0;return '<div class="fr"><span>'+l+'</span><div class="ft"><i style="width:'+Math.max(p,c?1.5:0)+'%;background:'+col+'"></i></div><b>'+c+'</b></div>'}
+function viz(res,shown,np,nn){
+ var best=shown[0],h='',pe=mode==='PE';
+ function k(v,l,s){return '<div class="kpi"><b>'+v+'</b><span>'+l+'</span>'+(s?'<small>'+s+'</small>':'')+'</div>'}
+ h+='<div class="kpis">'+k(res.length,'Scanned')+k(np,'Pass all 4 gates')+k(nn,'Near misses (3 of 4)')+(best?k(best.base+'/'+best.max,'Best score',esc(best.name)):k('–','Best score'))+'</div>';
+ var t=shown.slice(0,3),cols=['var(--c1)','var(--c2)','var(--c3)'],tl={top:'Top candidate',watch:'Watch',skip:'Skip'};
+ function strip(o,i){var s='<div class="strip"><i class="dot" style="background:'+cols[i]+'"></i><div class="seg2">';o.checks.forEach(function(c){var z=c.p===c.m?'full':(c.p===0?'zero':'part');s+='<span class="s '+z+'" style="flex:'+c.m+'" title="'+esc(c.l)+': '+c.p+'/'+c.m+'"></span>'});return s+'</div><b>'+o.base+'/'+o.max+'</b></div>'}
+ function tag(o){return o.pass?'<span class="tag t-'+o.tier+'">'+tl[o.tier]+'</span>':'<span class="tag t-gate">Fails '+o.gates.filter(function(g){return !g.ok}).map(function(g){return g.n}).join(', ')+'</span>'}
+ var M=[['Trend gap','gap',1,1,'%',/Supertrend/],['Risk','risk',2,0,'%',/Stop/],['Room','room',1,1,'%',/Room/],['ADX 5m','a5',1,1,'',/^5m ADX/],['ADX daily','aD',1,1,'',/^Daily ADX/],['ROC','roc',2,pe?0:1,'%',/ROC/],['MFI','mfi',1,-1,'',/MFI/],['RSI','rsi',1,-1,'',/^RSI/],['Value','val',0,1,' Cr',/Traded/]];
+ if(t.length){
+  var a=t[0];
+  h+='<div class="h3">Top pick</div><div class="panel hero"><div class="hd"><div><div class="nm">'+esc(a.name)+'</div>'+tag(a)+'</div><div class="sc">'+a.base+'<small>of '+a.max+'</small></div></div>'+strip(a,0)+'<div class="tiles">';
+  M.forEach(function(m){var v=a.m[m[1]];if(!isFinite(v))return;var c=a.checks.filter(function(x){return m[5].test(x.l)})[0],z=c?(c.p===c.m?'full':(c.p===0?'zero':'part')):'';h+='<div class="tl '+z+'"><span>'+m[0]+'</span><b>'+f1(v,m[2])+m[4]+'</b></div>'});
+  h+='</div><p class="key">Tile edge: green is full points, amber partial, red none.</p></div>'}
+ if(t.length>1){
+  h+='<div class="h3">Next '+(t.length-1)+' ranked, compared with the top pick</div>';
+  t.slice(1).forEach(function(o,j){var i=j+1;
+   h+='<div class="panel nx"><div class="hd"><div><div class="nm">'+(i+1)+'. '+esc(o.name)+'</div>'+tag(o)+'</div><div class="sc">'+o.base+'<small>of '+o.max+'</small></div></div>'+strip(o,i)+'<div class="chips">';
+   M.forEach(function(m){var x=o.m[m[1]],y=t[0].m[m[1]];if(!isFinite(x)||!isFinite(y))return;var d=x-y,cl='';if(m[3]>=0&&Math.abs(d)>1e-9)cl=((m[3]===1)===(d>0))?' up':' dn';h+='<span class="cp'+cl+'">'+m[0]+' '+(d>=0?'+':'\u2212')+f1(Math.abs(d),m[2])+m[4]+'</span>'});
+   var beh=[],ahd=[];o.checks.forEach(function(c,n){var tp=t[0].checks[n];if(!tp)return;if(c.p<tp.p)beh.push(c.l);else if(c.p>tp.p)ahd.push(c.l)});
+   h+='</div>'+(beh.length?'<p class="cmp">Behind the top pick on: '+beh.map(esc).join(', ')+'</p>':'')+(ahd.length?'<p class="cmp">Ahead of the top pick on: '+ahd.map(esc).join(', ')+'</p>':'')+'</div>'})}
+ if(res.length){
+  h+='<div class="panel"><h2>Gate funnel</h2>';
+  res[0].gates.forEach(function(g,i){h+=fb(g.n,res.filter(function(o){return o.gates[i].ok}).length,res.length,'var(--accent)')});
+  h+=fb('All four',np,res.length,'var(--pass)')+'</div>'}
+ return h}
+function render(){
+ var out=document.getElementById('out');
+ if(!data.length){out.innerHTML='<div class="empty">Choose a CSV to see the ranking.</div>';return}
+ var res=data.map(score).filter(function(o){return o.name});
+ res.sort(function(a,b){
+  if(b.ng!==a.ng)return b.ng-a.ng;
+  if(b.base/b.max!==a.base/a.max)return b.base/b.max-a.base/a.max;
+  return (isFinite(b.room)?b.room:-99)-(isFinite(a.room)?a.room:-99)});
+ var np=res.filter(function(o){return o.pass}).length,nn=res.filter(function(o){return o.ng===3}).length,nt=res.filter(function(o){return o.tier==='top'}).length;
+ var shown=showAll?res:res.filter(function(o){return o.ng>=3});
+ cur={shown:shown};var h=savebar(shown.length)+viz(res,shown,np,nn);
+ h+='<label class="chk"><input type="checkbox" id="all"'+(showAll?' checked':'')+'> Also show stocks that fail 2 or more gates</label>';
+ if(!shown.length)h+='<div class="empty">No stock passes at least 3 of the 4 gates.</div>';
+ var tl={top:'Top candidate',watch:'Watch',skip:'Skip'};
+ shown.slice(0,lim).forEach(function(o,i){
+  var miss=o.gates.filter(function(g){return !g.ok}).map(function(g){return g.n});
+  var tag=o.pass?'<span class="tag t-'+o.tier+'">'+tl[o.tier]+'</span>':'<span class="tag t-gate">'+(o.ng===3?'Near miss: fails '+miss[0]:'Fails '+(4-o.ng)+' gates')+'</span>';
+  var ext=o.room<0?(mode==='PE'?' · already below daily band':' · already above daily band'):'';
+  h+='<details class="card'+(o.tier==='top'&&i===0?' top':'')+'"'+(i===0?' open':'')+'><summary><span class="rk">'+(i+1)+'</span><span><span class="nm">'+esc(o.name)+'</span><br>'+tag+'<span class="meta">Risk '+f1(o.risk,2)+'%'+ext+'</span></span><span class="sc">'+o.base+'<small>of '+o.max+'</small></span></summary><div class="body"><div class="gates">';
+  o.gates.forEach(function(g){h+='<span class="g '+(g.ok?'ok':'no')+'">'+(g.ok?'Pass: ':'Fail: ')+g.n+'</span>'});
+  h+='</div>';
+  o.checks.forEach(function(c){
+   var cl=c.p===c.m?'full':(c.p===0?'zero':'part');
+   h+='<div class="row"><span>'+c.l+'</span><span class="pt '+cl+'">'+c.p+'/'+c.m+'</span><span class="v">'+esc(c.v)+'</span></div>'});
+  h+='</div></details>'});
+ if(shown.length>lim)h+='<button type="button" class="more" id="more">Show 25 more ('+(shown.length-lim)+' left)</button>';
+ out.innerHTML=h;
+ var a=document.getElementById('all');if(a)a.onchange=function(){showAll=a.checked;lim=25;render()};
+ var m=document.getElementById('more');if(m)m.onclick=function(){lim+=25;render()};
+ var sv=document.getElementById('save');if(sv)sv.onclick=saveDay;
+ var sd=document.getElementById('sdate');if(sd)sd.onchange=function(){sdate=sd.value};
+ var sn=document.getElementById('stopn');if(sn)sn.onchange=function(){stopn=parseInt(sn.value,10);render()}}
+
+function buildSettings(){
+ var h='';Object.keys(S).forEach(function(k){h+='<label>'+SL[k]+'<input type="number" step="any" data-k="'+k+'" value="'+S[k]+'"></label>'});
+ var el=document.getElementById('settings');el.innerHTML=h;
+ el.addEventListener('input',function(e){var k=e.target.getAttribute('data-k');if(k){var v=parseFloat(e.target.value);if(isFinite(v)){S[k]=v;render()}}})}
+function buildMap(){
+ document.getElementById('mapd').hidden=false;
+ var h='';
+ F.forEach(function(f){
+  h+='<label>'+((mode==='PE'&&f.lp)||f.l)+(f.req?'':' (optional)')+'<select data-m="'+f.k+'"><option value="-1">Not in file</option>';
+  headers.forEach(function(x,i){h+='<option value="'+i+'"'+(map[f.k]===i?' selected':'')+'>'+esc(x||'Column '+(i+1))+'</option>'});
+  h+='</select></label>'});
+ var el=document.getElementById('mapping');el.innerHTML=h;
+ el.onchange=function(e){var k=e.target.getAttribute('data-m');if(k){map[k]=parseInt(e.target.value,10);render()}}}
+function check(){
+ var miss=F.filter(function(f){return f.req&&map[f.k]<0}).map(function(f){return (mode==='PE'&&f.lp)||f.l});
+ document.getElementById('msg').innerHTML=miss.length?'<div class="err">Could not find: '+miss.join(', ')+'. Set them under Check column mapping.</div>':''}
+function load(text){
+ var rows=parseCSV(text);
+ if(rows.length<2){document.getElementById('msg').innerHTML='<div class="err">This file has no data rows. Export the screener results with the header row and try again.</div>';return}
+ headers=rows[0].map(function(x){return x.trim()});data=rows.slice(1);
+ map=autoMap();lim=25;myp={};check();buildMap();render()}
+function readFile(f){if(!f)return;var r=new FileReader();r.onload=function(){load(String(r.result))};r.onerror=function(){document.getElementById('msg').innerHTML='<div class="err">The file could not be read. Try exporting it again.</div>'};r.readAsText(f)}
+function setMode(m){mode=m;
+ document.getElementById('mCE').setAttribute('aria-pressed',String(m==='CE'));
+ document.getElementById('mPE').setAttribute('aria-pressed',String(m==='PE'));
+ document.getElementById('modenote').textContent=m==='PE'?'Sell mode: RSI below '+S.peRsi+', close under the 5m Supertrend, lower Bollinger and S1. Your CSV needs Lower Bollinger and S1 columns.':'Buy mode: RSI above '+S.rsiMin+', close over the 5m Supertrend, upper Bollinger and R1.';
+ if(headers.length){map=autoMap();check();buildMap()}
+ render()}
+var drop=document.getElementById('drop');
+document.getElementById('file').addEventListener('change',function(e){readFile(e.target.files[0])});
+['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('on')})});
+['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('on')})});
+drop.addEventListener('drop',function(e){readFile(e.dataTransfer.files[0])});
+document.getElementById('mCE').addEventListener('click',function(){setMode('CE')});
+document.getElementById('mPE').addEventListener('click',function(){setMode('PE')});
+var LK='pn_scorer_log_v1',mem=[],store=true,cur=null,sdate='',stopn=5,myp={};
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function lload(){try{var r=localStorage.getItem(LK),a=r?JSON.parse(r):[];return Array.isArray(a)?a:[]}catch(e){store=false;return mem}}
+function lsave(a){mem=a;try{localStorage.setItem(LK,JSON.stringify(a))}catch(e){store=false}}
+function sortf(a,b){return a.date<b.date?1:(a.date>b.date?-1:(b.id-a.id))}
+function sgn(r){return (r>=0?'+':'\u2212')+f1(Math.abs(r),2)+'%'}
+function avg(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:NaN}
+function ent(p){return p.ae!=null?p.ae:p.e}
+function calc(l,p,en){var d=l.mode==='PE'?-1:1;if(p.c==null||!en)return null;return {r:d*(p.c-en)/en*100,hit:p.w!=null&&p.s!=null&&(d===1?p.w<=p.s:p.w>=p.s)}}
+function res(l,p){var r=calc(l,p,ent(p));if(r)r.src=p.ae!=null?'your entry':'scan price';return r}
+function resM(l,p){return calc(l,p,p.e)}
+function dayVals(l){var a=[],b=[];l.picks.forEach(function(p){var m=resM(l,p);if(m)b.push(m.r);if(p.my){var r=res(l,p);if(r)a.push(r.r)}});return {a:a,b:b}}
+function savebar(n){
+ if(!n)return '';
+ if(!sdate)sdate=today();
+ return '<div class="panel"><h2>Save today\u2019s analysis</h2><div class="grid"><label>Date<input type="date" id="sdate" value="'+esc(sdate)+'"></label><label>Picks to track<select id="stopn">'+[3,5,10].map(function(x){return '<option'+(x===stopn?' selected':'')+'>'+x+'</option>'}).join('')+'</select></label></div><div class="sub2">Which did you trade? (optional, you can also set this later in History)</div><div class="ckl">'+cur.shown.slice(0,stopn).map(function(o,i){return '<label class="ck"><input type="checkbox" data-pick="'+i+'"'+(myp[o.name]?' checked':'')+'> '+(i+1)+'. '+esc(o.name)+'</label>'}).join('')+'</div><button type="button" class="more" id="save">Save analysis</button><p class="note" id="smsg">Open History to enter your actual entry and close prices.</p></div>'}
+function saveDay(){
+ var sm=document.getElementById('smsg');
+ if(!cur||!cur.shown.length){sm.textContent='Nothing to save yet. Upload a CSV first.';return}
+ var date=sdate||today(),logs=lload();
+ var ex=logs.filter(function(l){return l.date===date&&l.mode===mode})[0];
+ var picks=cur.shown.slice(0,stopn).map(function(o){
+  var p={n:o.name,e:isFinite(o.m.price)?o.m.price:null,s:isFinite(o.m.st5)?o.m.st5:null,sc:o.base,mx:o.max,t:o.tier,p:o.pass?1:0,my:myp[o.name]?1:0};
+  var q=ex&&ex.picks.filter(function(x){return x.n===o.name})[0];
+  if(q){if(q.c!=null)p.c=q.c;if(q.w!=null)p.w=q.w;if(q.ae!=null)p.ae=q.ae;if(myp[o.name]===undefined)p.my=q.my?1:0}
+  return p});
+ if(ex)logs=logs.filter(function(l){return l!==ex});
+ logs.push({id:Date.now(),date:date,mode:mode,at:new Date().toTimeString().slice(0,5),picks:picks});
+ logs.sort(sortf);lsave(logs);
+ var nm=picks.filter(function(p){return p.my}).length;
+ sm.textContent=(ex?'Updated ':'Saved ')+picks.length+' picks for '+date+' ('+(mode==='PE'?'sell':'buy')+'), '+nm+' marked as traded.'+(store?' Open History to enter your actual entry and close prices.':' Browser storage is unavailable, so this is kept only while the page stays open.')}
+function stats(logs){
+ var mine=[],model=[],r1=[],days=[];
+ logs.forEach(function(l){
+  l.picks.forEach(function(p,i){var m=resM(l,p);if(m){model.push(m.r);if(i===0)r1.push(m.r)}if(p.my){var r=res(l,p);if(r)mine.push(r.r)}});
+  var v=dayVals(l);
+  if(v.a.length)days.push({d:l.date,m:l.mode,v:avg(v.a),s:'yours'});else if(v.b.length)days.push({d:l.date,m:l.mode,v:avg(v.b),s:'model'})});
+ return {mine:mine,model:model,r1:r1,days:days}}
+function kpiH(logs){
+ var st=stats(logs),w=st.mine.filter(function(x){return x>0}).length;
+ function k(v,l,s){return '<div class="kpi"><b>'+v+'</b><span>'+l+'</span>'+(s?'<small>'+s+'</small>':'')+'</div>'}
+ return k(logs.length,'Days saved')+k(st.mine.length,'Your trades closed')+k(st.mine.length?Math.round(w/st.mine.length*100)+'%':'\u2013','Your win rate')+k(st.mine.length?sgn(avg(st.mine)):'\u2013','Your avg return')+k(st.model.length?sgn(avg(st.model)):'\u2013','All tracked picks avg',st.model.length+' picks, scan price')+k(st.r1.length?sgn(avg(st.r1)):'\u2013','Rank 1 picks avg')}
+function chartH(logs){
+ var d=stats(logs).days.slice(0,12);if(!d.length)return '';
+ var mx=Math.max.apply(null,d.map(function(x){return Math.abs(x.v)}))||1,h='<h2>Average return per day</h2>';
+ d.forEach(function(x){h+='<div class="dr"><span>'+esc(x.d.slice(5))+' '+esc(x.m)+(x.s==='model'?' *':'')+'</span><div class="dv"><i style="'+(x.v>=0?'left:50%':'right:50%')+';width:'+(Math.abs(x.v)/mx*50)+'%;background:'+(x.v>=0?'var(--pass)':'var(--fail)')+';opacity:'+(x.s==='model'?0.45:1)+'"></i></div><b>'+sgn(x.v)+'</b></div>'});
+ return h+'<p class="key">Each bar is the average of the trades you marked as traded. A faded bar with * is the average of all tracked picks, shown when you marked none that day. Sell trades count a fall as a gain.</p>'}
+function chipH(l,p){var r=res(l,p);if(!r)return '';return '<span class="cp '+(r.r>=0?'up':'dn')+'">'+sgn(r.r)+' vs '+r.src+'</span>'+(r.hit?'<span class="cp dn">Stop level touched</span>':(p.w!=null?'<span class="cp up">Stop level held</span>':''))}
+function dayScH(l){var v=dayVals(l);return v.a.length?sgn(avg(v.a))+'<small>your trades</small>':(v.b.length?sgn(avg(v.b))+'<small>all picks avg</small>':'\u2013<small>awaiting closes</small>')}
+function hrender(){
+ var el=document.getElementById('viewHist'),logs=lload(),h='';
+ if(!store)h+='<div class="err">Browser storage is unavailable here, so history lasts only while this page stays open. Copy it from Backup below.</div>';
+ h+='<div class="kpis" id="hkpi">'+kpiH(logs)+'</div>';
+ if(!logs.length)h+='<div class="empty">No saved days yet. Run a scan, tap Save analysis, then come back here to record your trades.</div>';
+ else{
+  h+='<div class="panel"><h2>Fill closing prices from a CSV</h2><div class="grid"><label>Day<select id="fday">'+logs.map(function(l){return '<option value="'+esc(l.id)+'">'+esc(l.date)+' '+esc(l.mode)+'</option>'}).join('')+'</select></label><label>End-of-day CSV<input type="file" id="feod" accept=".csv,text/csv,text/plain"></label></div><p class="note" id="fmsg">Export your screener after the close. Stocks are matched by name and the Price column is used as the close. You can also type prices below.</p></div>';
+  var ch=chartH(logs);
+  h+='<div class="panel" id="hchart"'+(ch?'':' hidden')+'>'+ch+'</div>';
+  logs.forEach(function(l,li){
+   var id=esc(l.id);
+   h+='<details class="card"'+(li===0?' open':'')+'><summary><span class="rk">'+(li+1)+'</span><span><span class="nm">'+esc(l.date)+'</span><br><span class="meta">'+(l.mode==='PE'?'Sell (PE)':'Buy (CE)')+' \u00b7 saved '+esc(l.at||'')+' \u00b7 '+l.picks.length+' picks</span></span><span class="sc" id="sc-'+id+'">'+dayScH(l)+'</span></summary><div class="body"><p class="note">Tick the stocks you actually traded. Your entry defaults to the scan price if left blank. Day low (day high for sells) is optional and checks the stop level.</p>';
+   l.picks.forEach(function(p,i){
+    var at='data-d="'+id+'" data-i="'+i+'"';
+    h+='<div class="hr"><div class="hh"><b>'+(i+1)+'. '+esc(p.n)+'</b><label class="tk"><input type="checkbox" '+at+' data-f="my"'+(p.my?' checked':'')+'> I traded</label></div><div class="meta">Score '+f1(p.sc,0)+'/'+f1(p.mx,0)+(p.p?'':' \u00b7 near miss')+' \u00b7 scan price '+f1(p.e,2)+' \u00b7 stop level '+f1(p.s,2)+'</div><div class="hin"><label>Your entry<input type="number" step="any" inputmode="decimal" placeholder="'+(p.e==null?'':esc(p.e))+'" '+at+' data-f="ae" value="'+(p.ae==null?'':esc(p.ae))+'"></label><label>Close<input type="number" step="any" inputmode="decimal" '+at+' data-f="c" value="'+(p.c==null?'':esc(p.c))+'"></label><label>'+(l.mode==='PE'?'Day high':'Day low')+'<input type="number" step="any" inputmode="decimal" '+at+' data-f="w" value="'+(p.w==null?'':esc(p.w))+'"></label></div><div class="chips" id="ch-'+id+'-'+i+'">'+chipH(l,p)+'</div></div>'});
+   h+='<button type="button" class="more" data-save="'+id+'">Save changes</button><p class="note" id="sv-'+id+'">Changes also save automatically as you type.</p><button type="button" class="del" data-del="'+id+'">Delete this day</button></div></details>'})}
+ h+='<details><summary>Backup and restore</summary><p class="note">History is stored in this browser only. Copy the text below somewhere safe, and paste it back here to restore it on another device or site.</p><textarea id="exp" readonly>'+esc(JSON.stringify(logs))+'</textarea><p class="note">Restore from a backup</p><textarea id="imp" placeholder="Paste backup text here"></textarea><button type="button" class="more" id="impb">Restore</button><p class="note" id="imsg"></p></details>';
+ el.innerHTML=h}
+function live(logs,l,i){
+ document.getElementById('hkpi').innerHTML=kpiH(logs);
+ var c=document.getElementById('hchart'),ch=chartH(logs);c.innerHTML=ch;c.hidden=!ch;
+ document.getElementById('ch-'+l.id+'-'+i).innerHTML=chipH(l,l.picks[i]);
+ document.getElementById('sc-'+l.id).innerHTML=dayScH(l)}
+function fill(f){
+ if(!f)return;
+ var id=document.getElementById('fday').value,r=new FileReader();
+ r.onload=function(){
+  var rows=parseCSV(String(r.result)),hd=rows[0]||[],ni=-1,pi=-1,fm=document.getElementById('fmsg');
+  hd.forEach(function(x,i){x=x.trim();if(ni<0&&/name|symbol|stock|company/i.test(x))ni=i;if(pi<0&&/^(price|ltp|cmp|last)/i.test(x))pi=i});
+  if(ni<0||pi<0){fm.textContent='Could not find Name and Price columns in that file.';return}
+  var px={};rows.slice(1).forEach(function(rw){var v=num(rw[pi]);if(isFinite(v))px[String(rw[ni]).trim().toLowerCase()]=v});
+  var logs=lload(),l=logs.filter(function(x){return String(x.id)===id})[0],n=0;
+  if(!l)return;
+  l.picks.forEach(function(p){var v=px[String(p.n).toLowerCase()];if(v!=null){p.c=v;n++}});
+  lsave(logs);hrender();
+  document.getElementById('fday').value=id;
+  document.getElementById('fmsg').textContent='Filled '+n+' of '+l.picks.length+' closing prices.'};
+ r.readAsText(f)}
+function nz(v){v=(v===null||v===undefined||v==='')?NaN:Number(v);return isFinite(v)?v:null}
+function doImport(){
+ var m=document.getElementById('imsg');
+ try{
+  var a=JSON.parse(document.getElementById('imp').value.trim());
+  if(!Array.isArray(a))throw 0;
+  a=a.filter(function(x){return x&&typeof x.date==='string'&&Array.isArray(x.picks)});
+  if(!a.length){m.textContent='No saved days found in that text.';return}
+  var logs=lload();
+  a.forEach(function(x,k){
+   var c={id:Date.now()+k,date:x.date.slice(0,10),mode:x.mode==='PE'?'PE':'CE',at:String(x.at||'').slice(0,5),picks:x.picks.map(function(p){return {n:String(p.n||'').slice(0,80),e:nz(p.e),s:nz(p.s),sc:nz(p.sc),mx:nz(p.mx),t:String(p.t||'').slice(0,8),p:p.p?1:0,my:p.my?1:0,ae:nz(p.ae),c:nz(p.c),w:nz(p.w)}})};
+   logs=logs.filter(function(y){return !(y.date===c.date&&y.mode===c.mode)});logs.push(c)});
+  logs.sort(sortf);lsave(logs);hrender();
+  document.getElementById('imsg').textContent='Restored '+a.length+' days.'
+ }catch(e){m.textContent='That text is not a valid backup.'}}
+function showTab(t){
+ var H=t==='H';
+ document.getElementById('viewScan').hidden=H;document.getElementById('viewHist').hidden=!H;
+ document.getElementById('tS').setAttribute('aria-pressed',String(!H));document.getElementById('tH').setAttribute('aria-pressed',String(H));
+ if(H)hrender()}
+function setField(p,f,el){p[f]=f==='my'?(el.checked?1:0):nz(el.value)}
+var hv=document.getElementById('viewHist');
+hv.addEventListener('change',function(e){
+ var t=e.target,f=t.getAttribute&&t.getAttribute('data-f');
+ if(f){
+  var logs=lload(),l=logs.filter(function(x){return String(x.id)===t.getAttribute('data-d')})[0];
+  if(!l)return;
+  var i=parseInt(t.getAttribute('data-i'),10);setField(l.picks[i],f,t);lsave(logs);live(logs,l,i)}
+ else if(t.id==='feod')fill(t.files[0])});
+hv.addEventListener('click',function(e){
+ var t=e.target,d=t.getAttribute&&t.getAttribute('data-del'),s=t.getAttribute&&t.getAttribute('data-save');
+ if(s){
+  var logs=lload(),l=logs.filter(function(x){return String(x.id)===s})[0];
+  if(!l)return;
+  t.closest('.card').querySelectorAll('[data-f]').forEach(function(inp){setField(l.picks[parseInt(inp.getAttribute('data-i'),10)],inp.getAttribute('data-f'),inp)});
+  lsave(logs);
+  l.picks.forEach(function(p,i){live(logs,l,i)});
+  document.getElementById('sv-'+s).textContent=(store?'Saved at ':'Kept for this session only, at ')+new Date().toTimeString().slice(0,5)+'.'}
+ else if(d){
+  if(t.getAttribute('data-arm')){lsave(lload().filter(function(x){return String(x.id)!==d}));hrender()}
+  else{t.setAttribute('data-arm','1');t.textContent='Tap again to delete'}}
+ else if(t.id==='impb')doImport()});
+document.getElementById('out').addEventListener('change',function(e){
+ var t=e.target,i=t.getAttribute&&t.getAttribute('data-pick');
+ if(i!==null&&i!==undefined&&i!==''&&cur&&cur.shown[parseInt(i,10)])myp[cur.shown[parseInt(i,10)].name]=t.checked});
+document.getElementById('tS').addEventListener('click',function(){showTab('S')});
+document.getElementById('tH').addEventListener('click',function(){showTab('H')});
+buildSettings();setMode('CE');
+})();
+</script>
+</body>
+</html>
