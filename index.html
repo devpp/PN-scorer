@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PN Signals Scorer</title>
-<meta name="claude:search" content="Upload a stock screener CSV and get every stock gated and ranked for intraday CE (buy) or PE (sell) setups. Four hard gates (RSI, Supertrend, Bollinger band, pivot) then a 12-point score using trend, risk, ADX, volume, rate of change and money flow index. Shows near misses too. Save each day’s picks, mark the ones you traded, record actual entry and close prices, and track performance in a History tab. Includes KPI tiles, a gate funnel and a visual comparison of the top three picks. Mobile-friendly screener scorecard for Indian options traders.">
+<meta name="claude:search" content="Upload a stock screener CSV and get every stock gated and ranked for intraday CE (buy) or PE (sell) setups. Four hard gates (RSI, Supertrend, Bollinger band, pivot) then a 12-point score using trend, risk, ADX, volume, rate of change and money flow index. Shows near misses too. Save each day’s picks, mark the ones you traded, record actual entry and close prices, and track performance in a History tab. Shows a recommended stop loss (5m Supertrend plus an ATR buffer) for each top pick. Includes KPI tiles, a gate funnel and a visual comparison of the top three picks. Mobile-friendly screener scorecard for Indian options traders.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -115,6 +115,12 @@ input[type=number],select{font:inherit;color:var(--ink);background:var(--bg);bor
 .del{font:inherit;font-size:13px;color:var(--fail);background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;margin-top:12px}
 textarea{width:100%;min-height:90px;font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;width:100%}
+.stopbox{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--bg);border-left:4px solid var(--fail)}
+.sb1{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sb1 span{font-size:13px;color:var(--mute)}
+.sb1 b{font-size:22px;font-weight:600}
+.sb2{font-size:12.5px;color:var(--mute);margin-top:4px}
+.sb3{font-size:13px;color:var(--warn);margin-top:6px;font-weight:500}
 .foot{font-size:12.5px;color:var(--mute);margin-top:22px}
 </style>
 </head>
@@ -141,8 +147,8 @@ input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px s
 </main>
 <script>
 (function(){
-var S={rsiMin:70,rsiCap:75,peRsi:40,peRsiFloor:30,riskGood:1,riskOk:1.5,roomMin:2,adx5Min:25,adxDMin:20,valMin:25,rocMin:1,mfiLow:60,mfiHigh:80};
-var SL={rsiMin:'Buy: RSI gate (above)',rsiCap:'Buy: RSI not stretched (at or below)',peRsi:'Sell: RSI gate (below)',peRsiFloor:'Sell: RSI not oversold (at or above)',riskGood:'Risk % full points (up to)',riskOk:'Risk % half points (up to)',roomMin:'Room to daily band (min %)',adx5Min:'5m ADX above',adxDMin:'Daily ADX above',valMin:'Traded value min (₹ Cr)',rocMin:'ROC momentum (min %)',mfiLow:'MFI inflow from (buy)',mfiHigh:'MFI overbought above (buy)'};
+var S={rsiMin:70,rsiCap:75,peRsi:40,peRsiFloor:30,riskGood:1,riskOk:1.5,roomMin:2,adx5Min:25,adxDMin:20,valMin:25,rocMin:1,mfiLow:60,mfiHigh:80,stopBuf:0.5};
+var SL={rsiMin:'Buy: RSI gate (above)',rsiCap:'Buy: RSI not stretched (at or below)',peRsi:'Sell: RSI gate (below)',peRsiFloor:'Sell: RSI not oversold (at or above)',riskGood:'Risk % full points (up to)',riskOk:'Risk % half points (up to)',roomMin:'Room to daily band (min %)',adx5Min:'5m ADX above',adxDMin:'Daily ADX above',valMin:'Traded value min (₹ Cr)',rocMin:'ROC momentum (min %)',mfiLow:'MFI inflow from (buy)',mfiHigh:'MFI overbought above (buy)',stopBuf:'Stop buffer (x ATR)'};
 var F=[
 {k:'name',l:'Stock name',req:1,kw:/name|symbol|stock|company/i},
 {k:'price',l:'Price',req:1,kw:/^(price|ltp|cmp|last)/i},
@@ -157,7 +163,8 @@ var F=[
 {k:'adxD',l:'ADX (daily)',req:1,kw:/adx|directional/i,tf:'D'},
 {k:'vol',l:'Volume',req:1,kw:/volume/i},
 {k:'roc',l:'Rate of Change (5m)',kw:/rate of change|roc/i,tf:'5'},
-{k:'mfi',l:'Money Flow Index (5m)',kw:/money flow|mfi/i,tf:'5'}
+{k:'mfi',l:'Money Flow Index (5m)',kw:/money flow|mfi/i,tf:'5'},
+{k:'atr5',l:'ATR (5m, for stop buffer)',kw:/average true range|atr/i,tf:'5'}
 ];
 var TF5=/(^|[^0-9])5\s*(m|min|minute)|5-?m/i,TFD=/daily|\bd\b|1\s*d|day/i;
 var headers=[],data=[],map={},mode='CE',showAll=false,lim=25;
@@ -212,12 +219,20 @@ function score(r){
  add(pe?'RSI not oversold':'RSI not stretched',f1(rsi),pe?((rsi>=S.peRsiFloor&&rsi<S.peRsi)?1:0):((rsi<=S.rsiCap&&rsi>S.rsiMin)?1:0),1);
  if(map.roc>=0){var rc=g('roc');add(pe?'Falling momentum (ROC)':'Rising momentum (ROC)',f1(rc,2)+'%',(pe?rc<=-S.rocMin:rc>=S.rocMin)?1:0,1)}
  if(map.mfi>=0){var mf=g('mfi'),lo=pe?100-S.mfiHigh:S.mfiLow,hi=pe?100-S.mfiLow:S.mfiHigh;add('Money flow (MFI)',f1(mf)+' (want '+lo+' to '+hi+')',(mf>=lo&&mf<=hi)?1:0,1)}
- o.checks=ch;o.m={gap:gap,risk:risk,room:room,a5:a5,aD:aD,roc:g('roc'),mfi:g('mfi'),val:val,rsi:rsi,price:price,st5:st5};
+ o.checks=ch;var atr=g('atr5'),ref=isFinite(price)?price:c5,stop=isFinite(st5)?(isFinite(atr)?(pe?st5+S.stopBuf*atr:st5-S.stopBuf*atr):st5):NaN,srisk=(pe?stop-ref:ref-stop)/ref*100,elim=isFinite(stop)?(pe?stop/(1+S.riskOk/100):stop/(1-S.riskOk/100)):NaN;
+ o.m={gap:gap,risk:risk,room:room,a5:a5,aD:aD,roc:g('roc'),mfi:g('mfi'),val:val,rsi:rsi,price:price,st5:st5,atr:atr,stop:stop,srisk:srisk,elim:elim,ref:ref,hasAtr:isFinite(atr)};
  o.base=ch.reduce(function(a,c){return a+c.p},0);o.max=ch.reduce(function(a,c){return a+c.m},0);
  var pct=o.base/o.max;
  o.tier=!o.pass?'gate':(pct>=0.83?'top':(pct>=0.58?'watch':'skip'));
  return o}
 
+function stopBox(o){
+ var m=o.m;if(!isFinite(m.stop))return '';
+ var pe=mode==='PE',wide=m.srisk>S.riskOk;
+ return '<div class="stopbox"><div class="sb1"><span>Recommended stop (stock price)</span><b>\u20b9'+f1(m.stop,2)+'</b></div><div class="sb2">'+(m.hasAtr?'5m Supertrend '+f1(m.st5,2)+(pe?' + ':' \u2212 ')+S.stopBuf+' x ATR '+f1(m.atr,2):'5m Supertrend (no ATR column found, so no buffer)')+'. Risk '+f1(m.srisk,2)+'% (\u20b9'+f1(Math.abs(m.ref-m.stop),2)+' per share) from \u20b9'+f1(m.ref,2)+'.</div>'+(wide?'<div class="sb3">Wider than your '+S.riskOk+'% limit. To stay within it, enter '+(pe?'at or above':'at or below')+' \u20b9'+f1(m.elim,2)+', or skip.</div>':'')+'<div class="sb2">Act on a 5m close beyond the Supertrend. Use this level as a hard stop only if you cannot watch the chart.</div></div>'}
+function stopLine(o){
+ var m=o.m;if(!isFinite(m.stop))return '';
+ return '<p class="cmp"><b>Stop \u20b9'+f1(m.stop,2)+'</b> \u00b7 risk '+f1(m.srisk,2)+'%'+(m.srisk>S.riskOk?' (wider than limit: enter at or '+(mode==='PE'?'above':'below')+' \u20b9'+f1(m.elim,2)+')':'')+'</p>'}
 function fb(l,c,n,col){var p=n?c/n*100:0;return '<div class="fr"><span>'+l+'</span><div class="ft"><i style="width:'+Math.max(p,c?1.5:0)+'%;background:'+col+'"></i></div><b>'+c+'</b></div>'}
 function viz(res,shown,np,nn){
  var best=shown[0],h='',pe=mode==='PE';
@@ -231,14 +246,14 @@ function viz(res,shown,np,nn){
   var a=t[0];
   h+='<div class="h3">Top pick</div><div class="panel hero"><div class="hd"><div><div class="nm">'+esc(a.name)+'</div>'+tag(a)+'</div><div class="sc">'+a.base+'<small>of '+a.max+'</small></div></div>'+strip(a,0)+'<div class="tiles">';
   M.forEach(function(m){var v=a.m[m[1]];if(!isFinite(v))return;var c=a.checks.filter(function(x){return m[5].test(x.l)})[0],z=c?(c.p===c.m?'full':(c.p===0?'zero':'part')):'';h+='<div class="tl '+z+'"><span>'+m[0]+'</span><b>'+f1(v,m[2])+m[4]+'</b></div>'});
-  h+='</div><p class="key">Tile edge: green is full points, amber partial, red none.</p></div>'}
+  h+='</div>'+stopBox(a)+'<p class="key">Tile edge: green is full points, amber partial, red none.</p></div>'}
  if(t.length>1){
   h+='<div class="h3">Next '+(t.length-1)+' ranked, compared with the top pick</div>';
   t.slice(1).forEach(function(o,j){var i=j+1;
    h+='<div class="panel nx"><div class="hd"><div><div class="nm">'+(i+1)+'. '+esc(o.name)+'</div>'+tag(o)+'</div><div class="sc">'+o.base+'<small>of '+o.max+'</small></div></div>'+strip(o,i)+'<div class="chips">';
    M.forEach(function(m){var x=o.m[m[1]],y=t[0].m[m[1]];if(!isFinite(x)||!isFinite(y))return;var d=x-y,cl='';if(m[3]>=0&&Math.abs(d)>1e-9)cl=((m[3]===1)===(d>0))?' up':' dn';h+='<span class="cp'+cl+'">'+m[0]+' '+(d>=0?'+':'\u2212')+f1(Math.abs(d),m[2])+m[4]+'</span>'});
    var beh=[],ahd=[];o.checks.forEach(function(c,n){var tp=t[0].checks[n];if(!tp)return;if(c.p<tp.p)beh.push(c.l);else if(c.p>tp.p)ahd.push(c.l)});
-   h+='</div>'+(beh.length?'<p class="cmp">Behind the top pick on: '+beh.map(esc).join(', ')+'</p>':'')+(ahd.length?'<p class="cmp">Ahead of the top pick on: '+ahd.map(esc).join(', ')+'</p>':'')+'</div>'})}
+   h+='</div>'+stopLine(o)+(beh.length?'<p class="cmp">Behind the top pick on: '+beh.map(esc).join(', ')+'</p>':'')+(ahd.length?'<p class="cmp">Ahead of the top pick on: '+ahd.map(esc).join(', ')+'</p>':'')+'</div>'})}
  if(res.length){
   h+='<div class="panel"><h2>Gate funnel</h2>';
   res[0].gates.forEach(function(g,i){h+=fb(g.n,res.filter(function(o){return o.gates[i].ok}).length,res.length,'var(--accent)')});
@@ -268,7 +283,7 @@ function render(){
   o.checks.forEach(function(c){
    var cl=c.p===c.m?'full':(c.p===0?'zero':'part');
    h+='<div class="row"><span>'+c.l+'</span><span class="pt '+cl+'">'+c.p+'/'+c.m+'</span><span class="v">'+esc(c.v)+'</span></div>'});
-  h+='</div></details>'});
+  h+=stopBox(o)+'</div></details>'});
  if(shown.length>lim)h+='<button type="button" class="more" id="more">Show 25 more ('+(shown.length-lim)+' left)</button>';
  out.innerHTML=h;
  var a=document.getElementById('all');if(a)a.onchange=function(){showAll=a.checked;lim=25;render()};
@@ -334,7 +349,7 @@ function saveDay(){
  var date=sdate||today(),logs=lload();
  var ex=logs.filter(function(l){return l.date===date&&l.mode===mode})[0];
  var picks=cur.shown.slice(0,stopn).map(function(o){
-  var p={n:o.name,e:isFinite(o.m.price)?o.m.price:null,s:isFinite(o.m.st5)?o.m.st5:null,sc:o.base,mx:o.max,t:o.tier,p:o.pass?1:0,my:myp[o.name]?1:0};
+  var p={n:o.name,e:isFinite(o.m.price)?o.m.price:null,s:isFinite(o.m.stop)?o.m.stop:null,sc:o.base,mx:o.max,t:o.tier,p:o.pass?1:0,my:myp[o.name]?1:0};
   var q=ex&&ex.picks.filter(function(x){return x.n===o.name})[0];
   if(q){if(q.c!=null)p.c=q.c;if(q.w!=null)p.w=q.w;if(q.ae!=null)p.ae=q.ae;if(myp[o.name]===undefined)p.my=q.my?1:0}
   return p});
